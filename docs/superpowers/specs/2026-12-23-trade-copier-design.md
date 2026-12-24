@@ -139,8 +139,8 @@ Safety rules in the shell:
 
 ### 7.2 Supabase (migration applied and confirmed BEFORE code that uses it)
 
-- `copier_groups` (id, name, leader_account, enabled, mode)
-- `copier_members` (group_id, account_id, multiplier, max_qty, enabled)
+- `copier_config`: one row holding the whole config (groups, followers, skip list) as one JSONB document with a `version`. Built this way in phase 2 instead of separate `copier_groups` and `copier_members` tables, so a save is one atomic write, and a page holding an old version gets "changed elsewhere, reload" instead of overwriting. The addon reads one row. Migration: `supabase/migrations/008_copier.sql`.
+- `copier_heartbeat`: written by the addon (last seen, config version applied).
 - `copier_state` — written by the addon, per account: armed, expected vs
   actual position, working-order count, last copy latency, last error,
   updated_at.
@@ -364,7 +364,7 @@ hard-guard, scripted checklist run on 3+ Sim accounts and Playback
 | 0 | User: confirm Apex/Lucid allow copiers on PA/eval accounts; create 3+ Sim accounts | — | user confirms |
 | 1 | Copier core + simulated broker + all tests (§9.1–9.3) | sandbox only | all scenarios, exhaustive and randomized suites pass; mutation checks caught |
 | 2 | Copier tab on the dashboard, flag off in prod (§7.3, §9.4) | local sandbox | regression gate green; user clicks through it on phone via sandbox URL |
-| 3 | NT8 shell, Sim-only build (§9.5) | NT8, Sim accounts | Sim checklist passes; zero duplicates/orphans |
+| 3 | NT8 shell (§9.5) | NT8, **combine/eval accounts** instead of Sim (user decision 2026-12-24), smallest size recommended | checklist passes; zero duplicates/orphans |
 | 4 | **Shadow mode** on real accounts alongside Replikanto — sends nothing, logs what it would have done | NT8 live, no orders | 20+ real trades match what Replikanto did exactly |
 | 5 | Cutover one follower: remove it from Replikanto, our copier `live` for it, minimum size | live, 1 account | one clean week |
 | 6 | Expand one follower at a time; Replikanto kept installed as fallback | live | user's call per account |
@@ -394,6 +394,7 @@ hard-guard, scripted checklist run on 3+ Sim accounts and Playback
     watchdog (§7.7 point 4) must therefore send ntfy from a host ntfy doesn't
     rate-limit (not Cloudflare) — the builder verifies which (GitHub Actions
     runner, as `health.yml` already does, or the Supabase edge function).
+11. ~~Sim or real accounts for phase 3?~~ Answered 2026-12-24: test on combine/eval accounts, not Sim. (Smallest size is the builder's recommendation.)
 
 ## 12. Left to the builder
 

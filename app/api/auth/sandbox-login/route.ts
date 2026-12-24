@@ -44,7 +44,9 @@ export async function GET(req: NextRequest) {
   if (!AUTH_JWT_SECRET) return notFound()
 
   const token = await signJWT({ sub: 'sandbox' }, AUTH_JWT_SECRET, 12 * 60 * 60)
-  const res = NextResponse.redirect(new URL('/', req.url))
+  // Relative on purpose: `req.url` reads http://localhost:3100 under
+  // `next start`, which would send a phone to itself.
+  const res = new NextResponse(null, { status: 307, headers: { Location: '/' } })
   res.cookies.set('td_session', token, {
     httpOnly: true,
     sameSite: 'lax',
