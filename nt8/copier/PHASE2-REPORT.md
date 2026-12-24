@@ -32,8 +32,8 @@ A test checks this on every run.
 
 | Check | Result |
 |---|---|
-| Whole dashboard suite (old tests + new copier tests) | 199 passed, 0 failed (run locally; CI runs it again on the PR) |
-| Copier tab tests (browser, phone-sized screen) | 27 (including one more switch-off check) |
+| Whole dashboard suite (old tests + new copier tests) | 200 passed, 0 failed (run locally; CI runs it again on the PR) |
+| Copier tab tests (browser, phone-sized screen) | 28 (including one more switch-off check) |
 | Copier API tests | 16 |
 | Switch-off gate tests | 6 |
 | Copier rules (unit) | 19, plus 2 for the isolation check |
