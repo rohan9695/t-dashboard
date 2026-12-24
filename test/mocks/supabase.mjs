@@ -9,6 +9,7 @@
 // Run standalone:  node test/mocks/supabase.mjs [port]
 
 import http from 'node:http'
+import { handleCopier } from './copier.mjs'
 
 const PORT = Number(process.argv[2] ?? process.env.MOCK_SUPABASE_PORT ?? 54321)
 
@@ -33,6 +34,7 @@ const readBody = (req) =>
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost')
   const path = url.pathname
+  if (await handleCopier(req, res, url, send, readBody)) return
 
   // ── Test-control surface (not part of PostgREST) ─────────────────────────
   if (path === '/__accounts') return send(res, 200, [...accounts.values()])

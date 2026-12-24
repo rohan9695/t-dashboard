@@ -70,6 +70,19 @@ describe('validateConfig', () => {
     assert.ok(validateConfig(cfg([g('g1', 'A', [], { name: 'x'.repeat(41) })])).includes('group g1 name is longer than 40 characters'))
   })
 
+  test('validate_enabled_must_be_boolean', () => {
+    // "false" as text would read as on if coerced — refuse it instead.
+    assert.ok(validateConfig(cfg([g('g1', 'A', [m('B')], { enabled: 'false' })])).includes('group g1 enabled must be true or false'))
+    assert.ok(validateConfig(cfg([g('g1', 'A', [m('B', { enabled: 1 })])])).includes('B enabled must be true or false'))
+  })
+
+  test('normalize_keeps_only_known_fields', () => {
+    const raw = cfg([{ ...g('g1', 'A', [{ ...m('B'), junk: 1 }]), extra: 'x' }])
+    const n = normalizeConfig(raw)
+    assert.deepEqual(Object.keys(n.groups[0]).sort(), ['enabled', 'followers', 'id', 'leader', 'mode', 'name'])
+    assert.deepEqual(Object.keys(n.groups[0].followers[0]).sort(), ['account', 'enabled', 'maxQty', 'multiplier'])
+  })
+
   test('normalize_trims', () => {
     const n = normalizeConfig(cfg([g('g1', ' A ', [m(' B ')], { name: ' One ' })], [' C ']))
     assert.equal(n.groups[0].leader, 'A')

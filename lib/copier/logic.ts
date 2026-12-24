@@ -56,6 +56,7 @@ export function validateConfig(c: unknown): string[] {
     else ids.add(key(gid))
     if (clean(g.name).length > LIMITS.maxName) errors.push(`group ${gid} name is longer than ${LIMITS.maxName} characters`)
     if (!MODES.includes(g.mode as string)) errors.push(`group ${gid} mode must be off, shadow or live`)
+    if (typeof g.enabled !== 'boolean') errors.push(`group ${gid} enabled must be true or false`)
     const leader = clean(g.leader)
     if (leader.length === 0) { errors.push(`group ${gid} has no leader`); continue }
 
@@ -69,6 +70,7 @@ export function validateConfig(c: unknown): string[] {
       if (sameAccount(acct, leader)) errors.push(`${acct} cannot follow itself in group ${gid}`)
       else if (seen.has(key(acct))) errors.push(`${acct} is in group ${gid} twice`)
       else seen.add(key(acct))
+      if (typeof f.enabled !== 'boolean') errors.push(`${acct} enabled must be true or false`)
       errors.push(...bound(acct, 'multiplier', f.multiplier, LIMITS.minMultiplier, LIMITS.maxMultiplier))
       errors.push(...bound(acct, 'max qty', f.maxQty, LIMITS.minMaxQty, LIMITS.maxMaxQty))
     }
@@ -97,15 +99,21 @@ function bound(acct: string, what: string, v: unknown, min: number, max: number)
   return []
 }
 
-/** Trims names and account ids so stored config never carries stray spaces. */
+/**
+ * Copies only the known fields, trimmed, so stored config never carries stray
+ * spaces or extra keys from a request body. Call after validateConfig passes.
+ */
 export function normalizeConfig(c: CopierConfig): CopierConfig {
   return {
     groups: c.groups.map((g) => ({
-      ...g,
       id: clean(g.id),
       name: clean(g.name),
       leader: clean(g.leader),
-      followers: g.followers.map((f) => ({ ...f, account: clean(f.account) })),
+      enabled: g.enabled,
+      mode: g.mode,
+      followers: g.followers.map((f) => ({
+        account: clean(f.account), multiplier: f.multiplier, maxQty: f.maxQty, enabled: f.enabled,
+      })),
     })),
     skipFlattenAll: (c.skipFlattenAll ?? []).map(clean).filter((a) => a.length > 0),
   }
