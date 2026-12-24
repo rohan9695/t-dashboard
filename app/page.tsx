@@ -14,6 +14,7 @@ import { HeartbeatMonitor } from '@/components/HeartbeatMonitor'
 import { SyncBanner } from '@/components/SyncBanner'
 import { CopierBanner } from '@/components/CopierBanner'
 import { WebAuthnGate } from '@/components/WebAuthnGate'
+import { copierEnabled, COPIER_COOKIE } from '@/lib/copier/flag'
 
 export const revalidate = 0
 
@@ -59,6 +60,9 @@ export default async function DashboardPage() {
   // up the real data immediately after unlock.
   const authed = await hasValidSession()
   const initialAccounts = authed ? await getInitialAccounts() : []
+  // Copier tab entry. Renders nothing while the copier flag is off, so the
+  // live page is unchanged until the copier is switched on.
+  const copierOn = copierEnabled((await cookies()).get(COPIER_COOKIE)?.value)
 
   return (
     <WebAuthnGate>
@@ -80,6 +84,16 @@ export default async function DashboardPage() {
                     <h2 className="text-xs font-semibold uppercase tracking-widest text-zinc-600">
                       All Accounts
                     </h2>
+                    {/* Flag off: renders nothing, so the row is exactly as before. */}
+                    {copierOn && (
+                      <Link
+                        href="/copier"
+                        prefetch={false}
+                        className="ml-auto mr-2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-800 text-zinc-400 text-[11px] font-medium active:bg-zinc-700 transition-colors min-h-[36px]"
+                      >
+                        Copier →
+                      </Link>
+                    )}
                     <Link
                       href="/summary"
                       className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-800 text-zinc-400 text-[11px] font-medium active:bg-zinc-700 transition-colors min-h-[36px]"

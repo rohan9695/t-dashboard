@@ -1,0 +1,27 @@
+name: copier isolation
+
+# Copier branches may add files freely but may change only an allowlist of
+# existing ones (scripts/check-copier-isolation.mjs). This keeps the current
+# dashboard from changing by accident while the copier is built. Other PRs
+# (deploy fixes and the like) are not judged by this rule.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  isolation:
+    if: startsWith(github.head_ref, 'copier-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Only allowlisted existing files changed
+        run: node scripts/check-copier-isolation.mjs "origin/${{ github.base_ref }}"
