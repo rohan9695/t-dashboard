@@ -4,6 +4,7 @@
 import { cookies } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { WebAuthnGate } from '@/components/WebAuthnGate'
+import { CopierTab } from '@/components/copier/CopierTab'
 import { copierEnabled, COPIER_COOKIE } from '@/lib/copier/flag'
 
 export const metadata = { title: 'Copier · Trader Dashboard' }
@@ -15,7 +16,7 @@ export default async function CopierPage() {
 
   return (
     <WebAuthnGate>
-      <h1>Copier</h1>
+      <CopierTab />
     </WebAuthnGate>
   )
 }
