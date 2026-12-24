@@ -66,4 +66,15 @@ describe('copier flag gate', () => {
     assert.match(r.headers.get('set-cookie') ?? '', /td_copier_sandbox=1/)
     assert.match(r.headers.get('location') ?? '', /\/copier$/)
   })
+
+  test('sandbox_links_stay_on_the_address_used', async () => {
+    // A phone opens http://<PC address>:3100/... — the redirect must keep it
+    // there. An absolute "http://localhost:3100" sends the phone to itself, and
+    // sends a PC browser to a host that doesn't carry the cookie just set.
+    for (const [path, to] of [['/api/auth/sandbox-login', '/'], ['/api/copier/sandbox-on', '/copier']]) {
+      // Logged in, as the phone is by its second link.
+      const r = await fetch(`${APP}${path}`, { headers: { ...(await headers()), Host: '10.0.0.54:3100' }, redirect: 'manual' })
+      assert.equal(r.headers.get('location'), to, path)
+    }
+  })
 })

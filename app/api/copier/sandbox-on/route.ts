@@ -27,7 +27,9 @@ export async function GET(req: NextRequest) {
   const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
   if (!isPrivateAddress(forwarded || '127.0.0.1')) return notFound()
 
-  const res = NextResponse.redirect(new URL('/copier', req.url))
+  // Relative on purpose: `req.url` reads http://localhost:3100 under
+  // `next start`, which would send a phone to itself.
+  const res = new NextResponse(null, { status: 307, headers: { Location: '/copier' } })
   res.cookies.set(COPIER_COOKIE, '1', { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 12 * 60 * 60 })
   return res
 }

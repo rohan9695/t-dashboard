@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const ALLOWED_EXACT = new Set([
   'app/page.tsx',                          // the flag-gated "Copier →" button only (user asked 2026-12-24)
+  'app/api/auth/sandbox-login/route.ts',   // sandbox-only redirect fix so a phone can open it (user approved 2026-12-24)
   'test/mocks/supabase.mjs',               // one delegate line to test/mocks/copier.mjs
   '.github/workflows/copier.yml',
   '.github/workflows/copier-isolation.yml',
