@@ -15,7 +15,8 @@
 
 ## Global Constraints
 
-- **Leave the current dashboard alone.** No existing file under `app/`, `components/`, `lib/` or `middleware.ts` is modified. Allowed edits to existing files are only:
+- **Leave the current dashboard alone.** No existing file under `app/`, `components/`, `lib/` or `middleware.ts` is modified, with one exception. Allowed edits to existing files are only:
+  - `app/page.tsx`: the "Copier →" entry button the user asked for on 2026-12-24 (Task 2). It renders **only** when `copierEnabled(...)` is true, so with the flag off the main page's HTML is unchanged.
   - `test/mocks/supabase.mjs`: one import line and one delegate line.
   - The copier's own `.github/workflows/copier.yml` and `docs/superpowers/**`.
 
@@ -128,6 +129,7 @@ Expected: all pass; tsc clean
 
 **Files:**
 - Create: `lib/copier/flag.ts`, `app/copier/page.tsx`, `app/api/copier/sandbox-on/route.ts`, `scripts/check-copier-isolation.mjs`, `.github/workflows/copier-isolation.yml`
+- Modify: `app/page.tsx`. Next to the existing "Daily summary →" link, add `{copierOn && <Link href="/copier" prefetch={false} …same classes…>Copier →</Link>}`. Here `copierOn = copierEnabled(cookieStore.get(COPIER_COOKIE)?.value)` is computed in `DashboardPage`. Nothing else in the file changes.
 - Test: `test/integration/copier-gate.test.mjs`
 
 **Interfaces:**
@@ -142,7 +144,7 @@ Expected: all pass; tsc clean
   - This route does **not** call `copierEnabled` itself, since it is what turns the flag on.
 - `scripts/check-copier-isolation.mjs <baseRef>`:
   - Lists the files that `git diff --name-only --diff-filter=MDR <baseRef>...HEAD` reports.
-  - Exits 1 and names any file outside the allowlist: `test/mocks/supabase.mjs`, `.github/workflows/copier.yml`, `.github/workflows/copier-isolation.yml`, `docs/superpowers/**`, `nt8/copier/**`.
+  - Exits 1 and names any file outside the allowlist: `app/page.tsx`, `test/mocks/supabase.mjs`, `.github/workflows/copier.yml`, `.github/workflows/copier-isolation.yml`, `docs/superpowers/**`, `nt8/copier/**`.
 - `copier-isolation.yml`:
   - Runs on `pull_request` only, with `fetch-depth: 0`, and runs `node scripts/check-copier-isolation.mjs origin/${{ github.base_ref }}`.
   - Permissions: `contents: read`.
@@ -154,6 +156,7 @@ Expected: all pass; tsc clean
 test('flag_off_page_404')            // fetch(`${APP}/copier`) with a valid td_session cookie → 404
 test('flag_off_api_404')             // getJson('/api/copier/state') → 404; postJson('/api/copier/command', {kind:'DisarmAll'}) → 404; PUT /api/copier/config → 404
 test('flag_off_main_page_has_no_copier_link') // GET / html does not include 'href="/copier"'
+test('flag_on_main_page_has_copier_button') // with the sandbox cookie, GET / html includes 'href="/copier"' and 'Copier →'
 test('sandbox_cookie_turns_it_on')   // same requests with Cookie 'td_copier_sandbox=1' + session → page 200 and contains 'Copier'
 test('sandbox_on_route_sets_cookie') // GET /api/copier/sandbox-on (session cookie, redirect:'manual') → 307/308, set-cookie includes 'td_copier_sandbox=1'
 ```
@@ -331,7 +334,7 @@ test('second_tab_conflict_message')        // save via API behind the page's bac
 - **Header copier line** (`copier-online`):
   - "Copier online" when `heartbeat.seen_at` is within 2 min of `now`. Otherwise "Copier offline — last seen <relative time>", or "Copier never connected" when it's null.
   - Commands are still sent when offline: the addon decides about expiry.
-- **Ruling, to confirm with the user:** spec §7.3 asks for Face ID on arming, going live and stop-all. This phase uses confirm sheets only. Face ID step-up is a new auth flow, and the user has asked for auth changes to be thought through separately. Nothing acts on these commands until phase 3, so it's added before phase 3 can act on anything.
+- **Ruling, approved by the user 2026-12-24:** spec §7.3 asks for Face ID on arming, going live and stop-all. This phase uses confirm sheets only. Face ID step-up is a new auth flow, and the user has asked for auth changes to be thought through separately. Nothing acts on these commands until phase 3, so it's added before phase 3 can act on anything.
 
 - [ ] **Step 1: Write the failing tests:**
 
@@ -372,7 +375,7 @@ test('skip_toggle_default_off_and_saves')     // skip-B unchecked by default; to
 - `PHASE2-REPORT.md`, in short plain words:
   - What's built and the test counts.
   - The phone click-through steps: `npm run sandbox`, open `http://<lan>:3100/api/auth/sandbox-login`, then `http://<lan>:3100/api/copier/sandbox-on`.
-  - What's deferred (Face ID step-up, applying migration 008, the main-page entry button).
+  - What's deferred (Face ID step-up, applying migration 008).
   - The rulings.
 
 - [ ] **Step 1: Write the failing tests:**
@@ -399,6 +402,5 @@ test('flag_off_still_404_after_all_tasks')// re-run the Task 2 flag-off assertio
 ## Not in this phase (spec items placed elsewhere on purpose)
 
 - **Applying `008_copier.sql` to production.** That happens before phase 3, when the addon first writes these tables (rule 14).
-- **Main-page entry button (§7.3).** Adding it means editing `app/page.tsx`, which the user's "don't touch the current dashboard" rule forbids for now. The tab is reached by URL, and the button comes at cutover (phase 5).
 - **Face ID step-up on arm, live and stop-all.** See the Task 5 ruling: it's added before phase 3.
 - **Watchdog, daily test alert and ntfy sending (§7.7 points 4–6).** These are addon or server work, in phase 3.
