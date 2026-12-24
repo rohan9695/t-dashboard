@@ -96,8 +96,23 @@ export function useCopierState() {
     }
   }, [refresh])
 
+  /** Marks alerts read (empty list = all unread), then re-reads. Returns false if the write failed. */
+  const markAlertsRead = useCallback(async (ids: number[]): Promise<boolean> => {
+    try {
+      const r = await fetch('/api/copier/alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      })
+      void refresh()
+      return r.ok
+    } catch {
+      return false
+    }
+  }, [refresh])
+
   /** Server clock, so "10 s without an answer" doesn't depend on the phone's clock. */
   const nowMs = useCallback(() => Date.now() + skew.current, [])
 
-  return { data, error, saving, lastSave, refresh, saveConfig, send, nowMs }
+  return { data, error, saving, lastSave, refresh, saveConfig, send, markAlertsRead, nowMs }
 }

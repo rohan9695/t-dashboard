@@ -13,6 +13,7 @@ import { AddAccounts } from './AddAccounts'
 import { ConfirmSheet, type ConfirmRequest } from './ConfirmSheet'
 import { Controls } from './Controls'
 import { CommandStatus, type SentCommand } from './CommandStatus'
+import { AlertsList } from './AlertsList'
 import type { StateResponse } from '@/lib/copier/store'
 
 const NOT_APPLIED_MS = 10_000
@@ -29,7 +30,7 @@ export function configStatus(data: StateResponse, saving: boolean, lastSave: Las
 }
 
 export function CopierTab() {
-  const { data, error, saving, lastSave, saveConfig, send, nowMs } = useCopierState()
+  const { data, error, saving, lastSave, saveConfig, send, markAlertsRead, nowMs } = useCopierState()
   const [selected, setSelected] = useState<string | null>(null)
   const [errors, setErrors] = useState<string[]>([])
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
@@ -100,6 +101,11 @@ export function CopierTab() {
 
         {data && config && (
           <>
+            <AlertsList
+              alerts={data.alerts}
+              nowMs={nowMs()}
+              onRead={(ids) => void markAlertsRead(ids).then((ok) => setSendError(ok ? null : "Couldn't mark alerts read — try again."))}
+            />
             <Controls
               config={config}
               accounts={accounts}

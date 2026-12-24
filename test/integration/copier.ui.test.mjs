@@ -358,3 +358,50 @@ describe('copier tab: arm, disarm and flatten', { skip }, () => {
     } finally { await context.close() }
   })
 })
+
+describe('copier tab: unread alerts', { skip }, () => {
+  test('alerts_unread_list_urgent_first', async () => {
+    // The urgent one is OLDER, so urgent-first is a real sort, not newest-first by luck.
+    await seedCopier({ alerts: [
+      { kind: 'left_open', account_id: 'APEXB2', message: 'APEXB2 still open: 2 ES long — all others closed', urgent: true, created_at: new Date(Date.now() - 60_000).toISOString() },
+      { kind: 'close_round', message: 'Closed on 5 of 5', urgent: false, created_at: new Date().toISOString() },
+    ] })
+    const { context, page } = await openCopier()
+    try {
+      await until('alerts shown', async () => (await tid(page, 'alerts-heading').count()) === 1)
+      assert.equal((await tid(page, 'alerts-heading').textContent()).trim(), 'Unread alerts (2)')
+      const first = page.locator('[data-testid^="alert-item-"]').first()
+      assert.ok((await first.textContent()).includes('still open'), await first.textContent())
+    } finally { await context.close() }
+  })
+
+  test('alerts_mark_read_and_all', async () => {
+    await seedCopier({ alerts: [{ message: 'one' }, { message: 'two' }, { message: 'three' }] })
+    const { context, page } = await openCopier()
+    try {
+      await until('alerts shown', async () => (await tid(page, 'alerts-heading').count()) === 1)
+      const firstId = (await page.locator('[data-testid^="alert-item-"]').first().getAttribute('data-testid')).slice('alert-item-'.length)
+      await tid(page, `alert-read-${firstId}`).click()
+      await until('two left', async () => (await tid(page, 'alerts-heading').textContent())?.includes('(2)'))
+      await tid(page, 'alerts-read-all').click()
+      await until('list hidden', async () => (await tid(page, 'alerts-heading').count()) === 0)
+    } finally { await context.close() }
+  })
+
+  test('no_alerts_no_list', async () => {
+    const { context, page } = await openCopier()
+    try {
+      assert.equal(await tid(page, 'alerts-heading').count(), 0)
+    } finally { await context.close() }
+  })
+})
+
+describe('copier flag gate still holds after the whole tab exists', () => {
+  test('flag_off_still_404_after_all_tasks', async () => {
+    const plain = { 'X-Api-Key': API_KEY, 'Content-Type': 'application/json' }
+    for (const [method, path] of [['GET', '/copier'], ['GET', '/api/copier/state'], ['POST', '/api/copier/command'], ['PUT', '/api/copier/config'], ['POST', '/api/copier/alerts']]) {
+      const r = await fetch(`${APP}${path}`, { method, headers: plain, body: method === 'GET' ? undefined : '{}' })
+      assert.equal(r.status, 404, `${method} ${path}`)
+    }
+  })
+})
