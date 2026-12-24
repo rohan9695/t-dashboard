@@ -11,7 +11,7 @@ import { GroupTabs, newGroupId } from './GroupTabs'
 import { GroupPanel } from './GroupPanel'
 import { AddAccounts } from './AddAccounts'
 import { ConfirmSheet, type ConfirmRequest } from './ConfirmSheet'
-import { Controls } from './Controls'
+import { Controls, onlineText } from './Controls'
 import { CommandStatus, type SentCommand } from './CommandStatus'
 import { AlertsList } from './AlertsList'
 import type { StateResponse } from '@/lib/copier/store'
@@ -83,10 +83,19 @@ export function CopierTab() {
             ← Dashboard
           </Link>
           <h1 className="text-sm font-semibold text-zinc-200">Copier</h1>
-          <span data-testid="config-status" className="text-[11px] text-zinc-400 min-w-[4rem] text-right">
-            {data ? configStatus(data, saving, lastSave, Date.now()) : ''}
-          </span>
+          <span className="w-[5.5rem]" aria-hidden />
         </div>
+
+        {data && (
+          <p className="text-[11px] text-zinc-400">
+            <span data-testid="copier-online" className={onlineText(data.heartbeat, nowMs()) === 'Copier online' ? 'text-emerald-400' : 'text-amber-400'}>
+              {onlineText(data.heartbeat, nowMs())}
+            </span>
+            <span data-testid="config-status">
+              {configStatus(data, saving, lastSave, Date.now()) && ` · Settings ${configStatus(data, saving, lastSave, Date.now())}`}
+            </span>
+          </p>
+        )}
 
         {error && <p className="rounded-lg bg-red-950/60 border border-red-900 p-2 text-xs text-red-300">{error}</p>}
         {data?.configError && <p className="rounded-lg bg-red-950/60 border border-red-900 p-2 text-xs text-red-300">{data.configError}</p>}
@@ -109,8 +118,6 @@ export function CopierTab() {
             <Controls
               config={config}
               accounts={accounts}
-              heartbeat={data.heartbeat}
-              nowMs={nowMs()}
               onConfirm={setConfirm}
               onSend={(cmd) => void sendTracked(cmd)}
             />

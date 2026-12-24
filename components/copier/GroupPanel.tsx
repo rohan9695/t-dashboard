@@ -110,7 +110,7 @@ export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, 
           data-testid="leader-select"
           value={group.leader}
           onChange={(e) => update({ leader: e.target.value })}
-          className="flex-1 min-h-[36px] rounded-lg bg-zinc-800 px-2 text-sm text-zinc-100"
+          className="flex-1 min-h-[32px] rounded-lg bg-zinc-800 px-2 text-xs text-zinc-100"
         >
           {!accounts.some((a) => sameAccount(a, group.leader)) && <option value={group.leader}>{group.leader} (offline)</option>}
           {accounts.map((a) => <option key={a} value={a}>{accountLabel(a)} · {a}</option>)}
@@ -124,7 +124,7 @@ export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, 
               key={mode}
               data-testid={`mode-${mode}`}
               onClick={() => mode !== group.mode && update({ mode })}
-              className={`px-3 min-h-[32px] rounded-md text-xs font-medium ${group.mode === mode ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-400'}`}
+              className={`px-3 min-h-[28px] rounded-md text-[11px] font-medium ${group.mode === mode ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-400'}`}
             >
               {mode}
             </button>
@@ -135,7 +135,7 @@ export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, 
           role="switch"
           aria-checked={group.enabled}
           onClick={() => update({ enabled: !group.enabled })}
-          className={`ml-auto px-3 min-h-[32px] rounded-lg text-xs font-semibold ${group.enabled ? 'bg-emerald-600 text-white' : 'bg-zinc-800 text-zinc-400'}`}
+          className={`ml-auto px-3 min-h-[28px] rounded-lg text-[11px] font-semibold ${group.enabled ? 'bg-emerald-600 text-white' : 'bg-zinc-800 text-zinc-400'}`}
         >
           {group.enabled ? 'ON' : 'OFF'}
         </button>
@@ -145,14 +145,14 @@ export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, 
         <button
           data-testid="arm-group"
           onClick={armGroup}
-          className="min-h-[40px] rounded-lg bg-emerald-950 border border-emerald-800 text-emerald-200 text-xs font-semibold"
+          className="min-h-[32px] rounded-lg bg-emerald-950 border border-emerald-800 text-emerald-200 text-[11px] font-semibold"
         >
           Arm group
         </button>
         <button
           data-testid="disarm-group"
           onClick={() => onSend({ kind: 'DisarmGroup', groupId: group.id })}
-          className="min-h-[40px] rounded-lg bg-zinc-800 border border-zinc-600 text-zinc-100 text-xs font-semibold"
+          className="min-h-[32px] rounded-lg bg-zinc-800 border border-zinc-600 text-zinc-100 text-[11px] font-semibold"
         >
           Disarm group
         </button>
@@ -163,7 +163,7 @@ export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, 
         <button
           data-testid="add-accounts"
           onClick={onAddAccounts}
-          className="px-2.5 min-h-[36px] rounded-lg bg-zinc-800 text-zinc-300 text-[11px] font-medium"
+          className="px-2.5 min-h-[30px] rounded-lg bg-zinc-800 text-zinc-300 text-[11px] font-medium"
         >
           + Add accounts
         </button>
@@ -203,6 +203,10 @@ function FollowerRow({ f, status, armed, skip, onMultiplier, onMaxQty, onRemove,
   onFlatten: () => void
   onSkip: (on: boolean) => void
 }) {
+  // One clean line by default: Arm, who it is and how it's doing, Flatten.
+  // Size, max, skip and remove sit behind ⋯ — they change rarely, while Arm
+  // and Flatten must always be one tap.
+  const [open, setOpen] = useState(false)
   const [max, setMax] = useState(String(f.maxQty))
   useEffect(() => setMax(String(f.maxQty)), [f.maxQty])
   // Always fall back to the saved value: a refused entry must not stay on
@@ -214,70 +218,85 @@ function FollowerRow({ f, status, armed, skip, onMultiplier, onMaxQty, onRemove,
   }
 
   return (
-    <li data-testid={`follower-row-${f.account}`} className="py-2 space-y-1.5">
-     <div className="flex items-center gap-2">
-      <div className="flex-1 min-w-0">
-        <div className="text-sm text-zinc-100">
-          {accountLabel(f.account)}
-          {isRealMoney(f.account, PINNED_ACCOUNT) && (
-            <span data-testid={`real-money-${f.account}`} className="ml-2 whitespace-nowrap text-[10px] font-bold text-red-400">REAL MONEY</span>
-          )}
+    <li data-testid={`follower-row-${f.account}`} className="py-2">
+      <div className="flex items-center gap-2">
+        <button
+          data-testid={`arm-${f.account}`}
+          onClick={onArm}
+          aria-pressed={armed}
+          className={`w-16 shrink-0 min-h-[30px] rounded-full text-[11px] font-semibold ${armed ? 'bg-emerald-600 text-white' : 'bg-zinc-800 text-zinc-400'}`}
+        >
+          {armed ? 'Armed' : 'Arm'}
+          {armed && <span className="sr-only"> · Disarm</span>}
+        </button>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm text-zinc-100 truncate">{accountLabel(f.account)}</div>
+          <div className="text-[10px] text-zinc-500">
+            {isRealMoney(f.account, PINNED_ACCOUNT) && (
+              <><span data-testid={`real-money-${f.account}`} className="font-bold text-red-400">REAL MONEY</span> · </>
+            )}
+            <span className={status.tone}>{status.text}</span> · ×{f.multiplier} · max {f.maxQty}{skip && ' · skips flatten all'}
+          </div>
         </div>
-        <div className={`text-[10px] ${status.tone}`}>{status.text}</div>
+        <button
+          data-testid={`flatten-${f.account}`}
+          onClick={onFlatten}
+          className="shrink-0 px-2 min-h-[30px] rounded-lg text-[11px] font-semibold text-red-300 border border-red-900/80 active:bg-red-950"
+        >
+          Flatten
+        </button>
+        <button
+          data-testid={`more-${f.account}`}
+          aria-label={`Settings for ${f.account}`}
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+          className={`shrink-0 w-8 min-h-[30px] rounded-lg text-zinc-400 ${open ? 'bg-zinc-700' : 'bg-zinc-800'}`}
+        >
+          ⋯
+        </button>
       </div>
-      <select
-        data-testid={`mult-${f.account}`}
-        aria-label="Size multiplier"
-        value={f.multiplier}
-        onChange={(e) => onMultiplier(Number(e.target.value))}
-        className="min-h-[36px] rounded-lg bg-zinc-800 px-1.5 text-xs text-zinc-100"
-      >
-        {Array.from({ length: LIMITS.maxMultiplier }, (_, i) => i + 1).map((n) => <option key={n} value={n}>×{n}</option>)}
-      </select>
-      <label className="flex items-center gap-1 text-[10px] text-zinc-500">
-        max
-        <input
-          data-testid={`max-${f.account}`}
-          type="number"
-          inputMode="numeric"
-          min={LIMITS.minMaxQty}
-          max={LIMITS.maxMaxQty}
-          value={max}
-          onChange={(e) => setMax(e.target.value)}
-          onBlur={commitMax}
-          onKeyDown={(e) => { if (e.key === 'Enter') commitMax() }}
-          className="w-12 min-h-[36px] rounded-lg bg-zinc-800 px-1.5 text-xs text-zinc-100"
-        />
-      </label>
-      <button
-        data-testid={`remove-${f.account}`}
-        aria-label={`Remove ${f.account}`}
-        onClick={onRemove}
-        className="w-9 min-h-[36px] rounded-lg bg-zinc-800 text-zinc-400 text-sm"
-      >
-        ×
-      </button>
-     </div>
-     <div className="flex items-center gap-2">
-      <button
-        data-testid={`arm-${f.account}`}
-        onClick={onArm}
-        className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold ${armed ? 'bg-emerald-700 text-white' : 'bg-zinc-800 text-zinc-300'}`}
-      >
-        {armed ? 'Armed · Disarm' : 'Arm'}
-      </button>
-      <button
-        data-testid={`flatten-${f.account}`}
-        onClick={onFlatten}
-        className="px-3 min-h-[36px] rounded-lg bg-red-950 border border-red-800 text-red-200 text-xs font-semibold"
-      >
-        Flatten
-      </button>
-      <label className="ml-auto flex items-center gap-1.5 text-[11px] text-zinc-400">
-        <input data-testid={`skip-${f.account}`} type="checkbox" checked={skip} onChange={(e) => onSkip(e.target.checked)} className="h-4 w-4" />
-        Skip in flatten all
-      </label>
-     </div>
+
+      {open && (
+        <div className="mt-2 ml-[4.5rem] flex flex-wrap items-center gap-x-3 gap-y-2 text-[11px] text-zinc-400">
+          <label className="flex items-center gap-1">
+            size
+            <select
+              data-testid={`mult-${f.account}`}
+              value={f.multiplier}
+              onChange={(e) => onMultiplier(Number(e.target.value))}
+              className="min-h-[32px] rounded-lg bg-zinc-800 px-1.5 text-xs text-zinc-100"
+            >
+              {Array.from({ length: LIMITS.maxMultiplier }, (_, i) => i + 1).map((n) => <option key={n} value={n}>×{n}</option>)}
+            </select>
+          </label>
+          <label className="flex items-center gap-1">
+            max
+            <input
+              data-testid={`max-${f.account}`}
+              type="number"
+              inputMode="numeric"
+              min={LIMITS.minMaxQty}
+              max={LIMITS.maxMaxQty}
+              value={max}
+              onChange={(e) => setMax(e.target.value)}
+              onBlur={commitMax}
+              onKeyDown={(e) => { if (e.key === 'Enter') commitMax() }}
+              className="w-12 min-h-[32px] rounded-lg bg-zinc-800 px-1.5 text-xs text-zinc-100"
+            />
+          </label>
+          <label className="flex items-center gap-1.5">
+            <input data-testid={`skip-${f.account}`} type="checkbox" checked={skip} onChange={(e) => onSkip(e.target.checked)} className="h-4 w-4" />
+            skip in flatten all
+          </label>
+          <button
+            data-testid={`remove-${f.account}`}
+            onClick={onRemove}
+            className="ml-auto px-2 min-h-[32px] rounded-lg text-zinc-400 underline underline-offset-2"
+          >
+            Remove
+          </button>
+        </div>
+      )}
     </li>
   )
 }

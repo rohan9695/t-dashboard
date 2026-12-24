@@ -33,16 +33,16 @@ export function GroupTabs({ groups, selected, accounts, onSelect, onCreate }: {
             key={g.id}
             data-testid={`group-tab-${g.id}`}
             onClick={() => onSelect(g.id)}
-            className={`shrink-0 px-3 min-h-[36px] rounded-lg text-xs font-medium ${selected === g.id ? 'bg-zinc-200 text-zinc-900' : 'bg-zinc-800 text-zinc-400'}`}
+            className={`shrink-0 px-3 min-h-[30px] rounded-lg text-[11px] font-medium ${selected === g.id ? 'bg-zinc-200 text-zinc-900' : 'bg-zinc-800 text-zinc-400'}`}
           >
-            {g.name || g.id}: {accountLabel(g.leader)} → {g.followers.length}
-            {!g.enabled && <span className="ml-1 opacity-60">(off)</span>}
+            {g.name || g.id} · {g.followers.length}
+            {!g.enabled && <span className="ml-1 opacity-60">off</span>}
           </button>
         ))}
         <button
           data-testid="new-group"
           onClick={() => setCreating(true)}
-          className="shrink-0 px-3 min-h-[36px] rounded-lg text-xs font-medium bg-zinc-900 border border-dashed border-zinc-700 text-zinc-400"
+          className="shrink-0 px-3 min-h-[30px] rounded-lg text-[11px] font-medium bg-zinc-900 border border-dashed border-zinc-700 text-zinc-400"
         >
           + New group
         </button>

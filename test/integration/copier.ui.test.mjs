@@ -36,6 +36,11 @@ async function openCopier() {
   return { context, page, consoleErrors }
 }
 
+/** Row settings (size, max, skip, remove) live behind the row's ⋯ button. */
+async function openRow(page, acct) {
+  if ((await tid(page, `max-${acct}`).count()) === 0) await tid(page, `more-${acct}`).click()
+}
+
 async function seedAccounts(ids) {
   for (const id of ids) await seed(account(id, 50000))
 }
@@ -93,6 +98,7 @@ describe('copier tab: groups and followers', { skip }, () => {
     await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEXB2')])], skipFlattenAll: [] })
     const { context, page } = await openCopier()
     try {
+      await openRow(page, 'APEXB2')
       await tid(page, 'max-APEXB2').fill('0')
       await tid(page, 'max-APEXB2').press('Enter')
       await until('error shown', async () => (await tid(page, 'config-errors').textContent())?.includes('max qty 0 must be 1-100'))
@@ -107,6 +113,7 @@ describe('copier tab: groups and followers', { skip }, () => {
     await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEXB2')])], skipFlattenAll: [] })
     const { context, page } = await openCopier()
     try {
+      await openRow(page, 'APEXB2')
       await tid(page, 'mult-APEXB2').selectOption('3')
       await until('saved', async () => (await storedConfig()).config.groups[0].followers[0].multiplier === 3)
     } finally { await context.close() }
@@ -118,6 +125,7 @@ describe('copier tab: groups and followers', { skip }, () => {
     await seedCopier({ state: [{ account_id: 'APEXB2', armed: true, expected_pos: 2, actual_pos: 2, working_orders: 1 }] })
     const { context, page } = await openCopier()
     try {
+      await openRow(page, 'APEXB2')
       await tid(page, 'remove-APEXB2').click()
       const text = await tid(page, 'confirm-text').textContent()
       assert.ok(text.includes('holds 2'), text)
@@ -154,6 +162,22 @@ describe('copier tab: groups and followers', { skip }, () => {
     } finally { await context.close() }
   })
 
+  test('row_is_compact_until_opened', async () => {
+    await seedAccounts(['APEXA1', 'APEXB2'])
+    await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEXB2', { multiplier: 2, maxQty: 6 })])], skipFlattenAll: [] })
+    const { context, page } = await openCopier()
+    try {
+      const row = tid(page, 'follower-row-APEXB2')
+      assert.ok((await row.textContent()).includes('×2 · max 6'))
+      assert.equal(await tid(page, 'arm-APEXB2').isVisible(), true)
+      assert.equal(await tid(page, 'flatten-APEXB2').isVisible(), true)
+      assert.equal(await tid(page, 'max-APEXB2').count(), 0, 'settings hidden until ⋯')
+      await tid(page, 'more-APEXB2').click()
+      assert.equal(await tid(page, 'max-APEXB2').isVisible(), true)
+      assert.equal(await tid(page, 'skip-APEXB2').isVisible(), true)
+    } finally { await context.close() }
+  })
+
   test('real_money_label', async () => {
     await seedAccounts(['APEXA1', 'APEX2330283X'])
     await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEX2330283X')])], skipFlattenAll: [] })
@@ -175,6 +199,7 @@ describe('copier tab: groups and followers', { skip }, () => {
       await page.route('**/api/copier/state', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: stale }))
       assert.equal((await putConfig(1, { groups: [grp('g1', 'APEXA1', [m('APEXB2', { maxQty: 4 })])], skipFlattenAll: [] })).status, 200)
 
+      await openRow(page, 'APEXB2')
       await tid(page, 'mult-APEXB2').selectOption('2')
       await until('conflict message', async () =>
         (await tid(page, 'config-errors').textContent())?.includes('config changed elsewhere, reload'))
@@ -188,6 +213,7 @@ describe('copier tab: groups and followers', { skip }, () => {
     await addon('silent')
     const { context, page } = await openCopier()
     try {
+      await openRow(page, 'APEXB2')
       await tid(page, 'mult-APEXB2').selectOption('2')
       await until('not applied', async () => (await tid(page, 'config-status').textContent())?.includes('Not applied'), { timeout: 20_000 })
     } finally { await context.close() }
@@ -352,6 +378,7 @@ describe('copier tab: arm, disarm and flatten', { skip }, () => {
     await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEXB2')])], skipFlattenAll: [] })
     const { context, page } = await openCopier()
     try {
+      await openRow(page, 'APEXB2')
       assert.equal(await tid(page, 'skip-APEXB2').isChecked(), false)
       await tid(page, 'skip-APEXB2').check()
       await until('saved', async () => JSON.stringify((await storedConfig()).config.skipFlattenAll) === '["APEXB2"]')

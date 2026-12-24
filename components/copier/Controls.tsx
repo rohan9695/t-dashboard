@@ -35,16 +35,13 @@ export function onlineText(hb: Heartbeat | null, nowMs: number): string {
   return `Copier offline — last seen ${mins < 60 ? `${mins} min` : `${Math.round(mins / 60)} h`} ago`
 }
 
-export function Controls({ config, accounts, heartbeat, nowMs, onConfirm, onSend }: {
+export function Controls({ config, accounts, onConfirm, onSend }: {
   config: CopierConfig
   accounts: string[]
-  heartbeat: Heartbeat | null
-  nowMs: number
   onConfirm: (req: ConfirmRequest) => void
   onSend: Send
 }) {
   const real = accounts.filter((a) => isRealMoney(a, PINNED_ACCOUNT))
-  const online = onlineText(heartbeat, nowMs)
 
   const flattenMany = (kind: 'FlattenAll' | 'FlattenPA') => {
     const { close, skipped } = flattenTargets(kind, config, accounts, isPA)
@@ -65,15 +62,12 @@ export function Controls({ config, accounts, heartbeat, nowMs, onConfirm, onSend
 
   return (
     <section className="space-y-2">
-      <p data-testid="copier-online" className={`text-[11px] ${online === 'Copier online' ? 'text-emerald-400' : 'text-amber-400'}`}>
-        {online}
-      </p>
       {real.map((a, i) => (
         <button
           key={a}
           data-testid={i === 0 ? 'flatten-real' : `flatten-real-${a}`}
           onClick={() => onConfirm(flattenOneRequest(a, onSend))}
-          className="w-full min-h-[44px] rounded-lg bg-red-700 text-white text-sm font-bold active:bg-red-800"
+          className="w-full min-h-[38px] rounded-lg bg-red-700 text-white text-xs font-bold active:bg-red-800"
         >
           Flatten {accountLabel(a)} (REAL MONEY)
         </button>
@@ -82,21 +76,21 @@ export function Controls({ config, accounts, heartbeat, nowMs, onConfirm, onSend
         <button
           data-testid="flatten-all"
           onClick={() => flattenMany('FlattenAll')}
-          className="min-h-[44px] rounded-lg bg-red-950 border border-red-800 text-red-200 text-xs font-semibold active:bg-red-900"
+          className="min-h-[34px] rounded-lg bg-red-950 border border-red-800 text-red-200 text-[11px] font-semibold active:bg-red-900"
         >
           Flatten all
         </button>
         <button
           data-testid="flatten-pa"
           onClick={() => flattenMany('FlattenPA')}
-          className="min-h-[44px] rounded-lg bg-red-950 border border-red-800 text-red-200 text-xs font-semibold active:bg-red-900"
+          className="min-h-[34px] rounded-lg bg-red-950 border border-red-800 text-red-200 text-[11px] font-semibold active:bg-red-900"
         >
           Flatten all PA
         </button>
         <button
           data-testid="disarm-all"
           onClick={() => onSend({ kind: 'DisarmAll' })}
-          className="min-h-[44px] rounded-lg bg-zinc-800 border border-zinc-600 text-zinc-100 text-xs font-semibold active:bg-zinc-700"
+          className="min-h-[34px] rounded-lg bg-zinc-800 border border-zinc-600 text-zinc-100 text-[11px] font-semibold active:bg-zinc-700"
         >
           Stop copying all
         </button>
