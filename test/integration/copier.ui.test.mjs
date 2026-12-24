@@ -384,6 +384,31 @@ describe('copier tab: arm, disarm and flatten', { skip }, () => {
       await until('saved', async () => JSON.stringify((await storedConfig()).config.skipFlattenAll) === '["APEXB2"]')
     } finally { await context.close() }
   })
+
+  test('slow_save_never_flips_back', async () => {
+    // A phone's save can take seconds; a 3s refresh landing mid-save must not
+    // show the old setting, and must not make the next change look like a conflict.
+    await seedAccounts(['APEXA1', 'APEXB2'])
+    await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEXB2')])], skipFlattenAll: [] })
+    const { context, page } = await openCopier()
+    try {
+      await openRow(page, 'APEXB2')
+      await fetch(`${DB}/__copier/save-delay?ms=4500`)
+      await tid(page, 'skip-APEXB2').check()
+      for (let t = 0; t < 4000; t += 250) {
+        assert.equal(await tid(page, 'skip-APEXB2').isChecked(), true, `flipped back after ${t}ms`)
+        await page.waitForTimeout(250)
+      }
+      await until('saved', async () => (await storedConfig()).version === 2)
+      await fetch(`${DB}/__copier/save-delay?ms=0`)
+      await tid(page, 'skip-APEXB2').uncheck()
+      await until('second change saved', async () => (await storedConfig()).version === 3)
+      assert.equal(await tid(page, 'config-errors').count(), 0)
+    } finally {
+      await fetch(`${DB}/__copier/save-delay?ms=0`)
+      await context.close()
+    }
+  })
 })
 
 describe('copier tab: unread alerts', { skip }, () => {

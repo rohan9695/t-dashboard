@@ -22,17 +22,26 @@ export function useCopierState() {
   const inFlight = useRef(false)
   const again = useRef(false)
   const skew = useRef(0)
+  // A read that overlaps a save may carry the settings from before it. Count
+  // saves so such a read is thrown away instead of flipping the screen back
+  // (and handing the next save an old version, which would look like a conflict).
+  const savesRunning = useRef(0)
+  const saveGen = useRef(0)
 
   const refresh = useCallback(async (): Promise<void> => {
     // A poll overlapping the last one is skipped, but a refresh asked for after
     // a write must not be lost: remember it and run once the read finishes.
     if (inFlight.current) { again.current = true; return }
     inFlight.current = true
+    const gen = saveGen.current
     try {
       const r = await fetch('/api/copier/state', { cache: 'no-store' })
       if (!r.ok) throw new Error(`copier data unavailable (HTTP ${r.status})`)
       const j = (await r.json()) as StateResponse
       skew.current = Date.parse(j.now) - Date.now()
+      // Mid-save: drop it; the save re-reads when it ends. Save ended meanwhile: read again now.
+      if (savesRunning.current > 0) return
+      if (gen !== saveGen.current) { again.current = true; return }
       setData(j)
       setError(null)
     } catch (e) {
@@ -54,6 +63,8 @@ export function useCopierState() {
     const errors = validateConfig(next)
     if (errors.length) return { ok: false, errors }
     setSaving(true)
+    savesRunning.current++
+    saveGen.current++
     // Show the change at once (a toggle must not snap back while saving). On any
     // failure the next read puts back what the server really holds.
     const baseVersion = data.version
@@ -77,6 +88,8 @@ export function useCopierState() {
       void refresh()
       return { ok: false, errors: [e instanceof Error ? e.message : String(e)] }
     } finally {
+      savesRunning.current--
+      saveGen.current++
       setSaving(false)
     }
   }, [data, refresh])

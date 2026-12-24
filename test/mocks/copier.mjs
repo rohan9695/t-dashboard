@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto'
 const ADDON_DELAY_MS = 800
 const EMPTY = { groups: [], skipFlattenAll: [] }
 
-let config, heartbeat, stateRows, commands, alerts, nextAlertId, addonMode, timers
+let config, heartbeat, stateRows, commands, alerts, nextAlertId, addonMode, timers, saveDelayMs
 
 function reset() {
   for (const t of timers ?? []) clearTimeout(t)
@@ -29,6 +29,7 @@ function reset() {
   alerts = []
   nextAlertId = 1
   addonMode = 'apply'
+  saveDelayMs = 0
 }
 reset()
 
@@ -94,6 +95,11 @@ export async function handleCopier(req, res, url, send, readBody) {
     addonMode = url.searchParams.get('mode') ?? 'apply'
     send(res, 200, { mode: addonMode }); return true
   }
+  // Slow config saves down, so a test can land a 3s poll in the middle of one.
+  if (path === '/__copier/save-delay') {
+    saveDelayMs = Number(url.searchParams.get('ms') ?? 0)
+    send(res, 200, { ms: saveDelayMs }); return true
+  }
   if (path === '/__copier/commands') { send(res, 200, commands); return true }
   if (path === '/__copier/config') { send(res, 200, config); return true }
   if (path === '/__copier/seed') {
@@ -114,6 +120,7 @@ export async function handleCopier(req, res, url, send, readBody) {
     if (req.method === 'GET') { respond(req, res, send, matches(config, url, ['id']) ? [config] : [], url); return true }
     if (req.method === 'PATCH') {
       const body = await readBody(req)
+      if (saveDelayMs > 0) await new Promise((r) => setTimeout(r, saveDelayMs))
       if (!matches(config, url, ['id', 'version'])) { respond(req, res, send, [], url); return true }
       config = { ...config, ...body }
       const v = config.version
