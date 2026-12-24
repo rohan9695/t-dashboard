@@ -97,6 +97,8 @@ describe('copier tab: groups and followers', { skip }, () => {
       await tid(page, 'max-APEXB2').press('Enter')
       await until('error shown', async () => (await tid(page, 'config-errors').textContent())?.includes('max qty 0 must be 1-100'))
       assert.equal((await storedConfig()).version, 1)
+      // The box must not keep showing a value that was refused.
+      await until('box shows the saved value again', async () => (await tid(page, 'max-APEXB2').inputValue()) === '10')
     } finally { await context.close() }
   })
 
@@ -188,6 +190,171 @@ describe('copier tab: groups and followers', { skip }, () => {
     try {
       await tid(page, 'mult-APEXB2').selectOption('2')
       await until('not applied', async () => (await tid(page, 'config-status').textContent())?.includes('Not applied'), { timeout: 20_000 })
+    } finally { await context.close() }
+  })
+})
+
+const commandsSent = () => fetch(`${DB}/__copier/commands`).then((r) => r.json())
+const confirmText = async (page) => (await tid(page, 'confirm-text').textContent()) ?? ''
+
+describe('copier tab: arm, disarm and flatten', { skip }, () => {
+  test('flatten_all_confirm_lists_and_skips', async () => {
+    await seedAccounts(['APEXA1', 'APEXB2', 'APEXC3'])
+    await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEXB2'), m('APEXC3')])], skipFlattenAll: ['APEXC3'] })
+    const { context, page } = await openCopier()
+    try {
+      await tid(page, 'flatten-all').click()
+      const text = await confirmText(page)
+      assert.ok(text.includes('Close these 2 accounts (as of now)'), text)
+      assert.ok(text.includes('APEXA1') && text.includes('APEXB2'), text)
+      assert.ok(text.includes('Skipping: APEXC3'), text)
+      await tid(page, 'confirm-ok').click()
+      await until('command applied', async () => {
+        const row = page.locator('[data-testid^="cmd-"]').first()
+        return (await row.count()) > 0 && (await row.textContent()).includes('applied')
+      })
+      assert.deepEqual((await commandsSent()).map((c) => c.kind), ['FlattenAll'])
+    } finally { await context.close() }
+  })
+
+  test('flatten_cancel_sends_nothing', async () => {
+    await seedAccounts(['APEXA1', 'APEXB2'])
+    await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEXB2')])], skipFlattenAll: [] })
+    const { context, page } = await openCopier()
+    try {
+      await tid(page, 'flatten-all').click()
+      await tid(page, 'confirm-cancel').click()
+      await new Promise((r) => setTimeout(r, 500))
+      assert.deepEqual(await commandsSent(), [])
+    } finally { await context.close() }
+  })
+
+  test('flatten_pa_confirm_lists_pa_only', async () => {
+    await seedAccounts(['PAAPEX1', 'PAAPEX2', 'APEX3'])
+    const { context, page } = await openCopier()
+    try {
+      await tid(page, 'flatten-pa').click()
+      const text = await confirmText(page)
+      assert.ok(text.includes('Close these 2 PA accounts (as of now)'), text)
+      assert.ok(text.includes('PAAPEX1') && text.includes('PAAPEX2'), text)
+      assert.ok(!text.includes('APEX3'), text)
+      await tid(page, 'confirm-ok').click()
+      await until('sent', async () => (await commandsSent()).some((c) => c.kind === 'FlattenPA'))
+    } finally { await context.close() }
+  })
+
+  test('pinned_real_money_flatten_button', async () => {
+    await seedAccounts(['APEXA1', 'APEX2330283X'])
+    const { context, page } = await openCopier()
+    try {
+      assert.ok((await tid(page, 'flatten-real').textContent()).includes('REAL MONEY'))
+      await tid(page, 'flatten-real').click()
+      assert.ok((await confirmText(page)).includes('This also disarms it'))
+      await tid(page, 'confirm-ok').click()
+      await until('sent', async () => {
+        const c = (await commandsSent())[0]
+        return c && c.kind === 'Flatten' && c.account_id === 'APEX2330283X'
+      })
+    } finally { await context.close() }
+  })
+
+  test('follower_flatten_sends_flatten', async () => {
+    await seedAccounts(['APEXA1', 'APEXB2'])
+    await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEXB2')])], skipFlattenAll: [] })
+    const { context, page } = await openCopier()
+    try {
+      await tid(page, 'flatten-APEXB2').click()
+      assert.ok((await confirmText(page)).includes("Close APEXB2's position and cancel its orders? This also disarms it."))
+      await tid(page, 'confirm-ok').click()
+      await until('sent', async () => (await commandsSent()).some((c) => c.kind === 'Flatten' && c.account_id === 'APEXB2'))
+    } finally { await context.close() }
+  })
+
+  test('arm_real_money_needs_second_confirm', async () => {
+    await seedAccounts(['APEXA1', 'APEX2330283X'])
+    await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEX2330283X')])], skipFlattenAll: [] })
+    await seedCopier({ state: [{ account_id: 'APEX2330283X', armed: false, expected_pos: 0, actual_pos: 0 }] })
+    const { context, page } = await openCopier()
+    try {
+      await tid(page, 'arm-APEX2330283X').click()
+      await tid(page, 'confirm-ok').click()
+      await until('second confirm', async () => (await confirmText(page)).includes('REAL MONEY'))
+      assert.deepEqual(await commandsSent(), [], 'nothing sent after the first confirm')
+      await tid(page, 'confirm-ok').click()
+      await until('arm sent', async () => (await commandsSent()).some((c) => c.kind === 'ArmFollower' && c.account_id === 'APEX2330283X' && c.group_id === 'g1'))
+
+      // Turning it off is one tap: no confirm at all.
+      await seedCopier({ state: [{ account_id: 'APEX2330283X', armed: true, expected_pos: 0, actual_pos: 0 }] })
+      await until('shows Disarm', async () => (await tid(page, 'arm-APEX2330283X').textContent()).includes('Disarm'))
+      await tid(page, 'arm-APEX2330283X').click()
+      await until('disarm sent', async () => (await commandsSent()).some((c) => c.kind === 'DisarmFollower'))
+      assert.equal(await tid(page, 'confirm-text').count(), 0)
+    } finally { await context.close() }
+  })
+
+  test('arm_group_confirms_and_disarm_group_does_not', async () => {
+    await seedAccounts(['APEXA1', 'APEXB2'])
+    await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEXB2')])], skipFlattenAll: [] })
+    const { context, page } = await openCopier()
+    try {
+      await tid(page, 'arm-group').click()
+      await tid(page, 'confirm-ok').click()
+      await until('arm group sent', async () => (await commandsSent()).some((c) => c.kind === 'ArmGroup' && c.group_id === 'g1'))
+      await tid(page, 'disarm-group').click()
+      await until('disarm group sent', async () => (await commandsSent()).some((c) => c.kind === 'DisarmGroup'))
+      await tid(page, 'disarm-all').click()
+      await until('disarm all sent', async () => (await commandsSent()).some((c) => c.kind === 'DisarmAll'))
+      assert.equal(await tid(page, 'confirm-text').count(), 0)
+    } finally { await context.close() }
+  })
+
+  test('silent_addon_shows_not_applied', async () => {
+    await addon('silent')
+    const { context, page } = await openCopier()
+    try {
+      await tid(page, 'disarm-all').click()
+      const row = page.locator('[data-testid^="cmd-"]').first()
+      await until('pending shown', async () => (await row.count()) > 0 && (await row.textContent()).includes('pending'))
+      await until('not applied', async () => (await row.textContent()).includes('not applied'), { timeout: 20_000 })
+      assert.ok(!(await row.textContent()).includes(' applied ✓'))
+    } finally { await context.close() }
+  })
+
+  test('rejected_shows_reason', async () => {
+    await addon('reject')
+    const { context, page } = await openCopier()
+    try {
+      await tid(page, 'disarm-all').click()
+      const row = page.locator('[data-testid^="cmd-"]').first()
+      await until('rejected', async () => (await row.count()) > 0 && (await row.textContent()).includes('rejected'))
+      assert.ok((await row.textContent()).includes('sandbox: refused'))
+    } finally { await context.close() }
+  })
+
+  test('offline_header', async () => {
+    await addon('silent')
+    await seedCopier({ heartbeat: { id: 1, seen_at: new Date(Date.now() - 5 * 60_000).toISOString(), applied_version: 0 } })
+    const { context, page } = await openCopier()
+    try {
+      assert.ok((await tid(page, 'copier-online').textContent()).startsWith('Copier offline'))
+    } finally { await context.close() }
+  })
+
+  test('never_connected_header', async () => {
+    const { context, page } = await openCopier()
+    try {
+      assert.equal((await tid(page, 'copier-online').textContent()).trim(), 'Copier never connected')
+    } finally { await context.close() }
+  })
+
+  test('skip_toggle_default_off_and_saves', async () => {
+    await seedAccounts(['APEXA1', 'APEXB2'])
+    await putConfig(0, { groups: [grp('g1', 'APEXA1', [m('APEXB2')])], skipFlattenAll: [] })
+    const { context, page } = await openCopier()
+    try {
+      assert.equal(await tid(page, 'skip-APEXB2').isChecked(), false)
+      await tid(page, 'skip-APEXB2').check()
+      await until('saved', async () => JSON.stringify((await storedConfig()).config.skipFlattenAll) === '["APEXB2"]')
     } finally { await context.close() }
   })
 })

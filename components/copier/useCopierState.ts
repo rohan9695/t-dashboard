@@ -54,22 +54,27 @@ export function useCopierState() {
     const errors = validateConfig(next)
     if (errors.length) return { ok: false, errors }
     setSaving(true)
+    // Show the change at once (a toggle must not snap back while saving). On any
+    // failure the next read puts back what the server really holds.
+    const baseVersion = data.version
+    setData((d) => (d ? { ...d, config: next } : d))
     try {
       const r = await fetch('/api/copier/config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ version: data.version, config: next }),
+        body: JSON.stringify({ version: baseVersion, config: next }),
       })
       const j = (await r.json().catch(() => ({}))) as { version?: number; errors?: string[]; error?: string }
       if (r.status === 409) { void refresh(); return { ok: false, errors: [j.error ?? 'config changed elsewhere, reload'] } }
-      if (!r.ok || typeof j.version !== 'number') return { ok: false, errors: j.errors ?? [j.error ?? `save failed (HTTP ${r.status})`] }
-      // Show the change at once, at the new version, so a quick second edit
-      // doesn't collide with our own first one.
+      if (!r.ok || typeof j.version !== 'number') { void refresh(); return { ok: false, errors: j.errors ?? [j.error ?? `save failed (HTTP ${r.status})`] } }
+      // Move to the new version at once, so a quick second edit doesn't
+      // collide with our own first one.
       setData((d) => (d ? { ...d, config: next, version: j.version as number } : d))
       setLastSave({ version: j.version, at: Date.now() })
       void refresh()
       return { ok: true }
     } catch (e) {
+      void refresh()
       return { ok: false, errors: [e instanceof Error ? e.message : String(e)] }
     } finally {
       setSaving(false)

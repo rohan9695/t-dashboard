@@ -5,12 +5,14 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { sameAccount, type CopierConfig, type Member } from '@/lib/copier/logic'
+import { sameAccount, type CommandKind, type CopierConfig, type Member } from '@/lib/copier/logic'
 import { useCopierState, type LastSave } from './useCopierState'
 import { GroupTabs, newGroupId } from './GroupTabs'
 import { GroupPanel } from './GroupPanel'
 import { AddAccounts } from './AddAccounts'
 import { ConfirmSheet, type ConfirmRequest } from './ConfirmSheet'
+import { Controls } from './Controls'
+import { CommandStatus, type SentCommand } from './CommandStatus'
 import type { StateResponse } from '@/lib/copier/store'
 
 const NOT_APPLIED_MS = 10_000
@@ -27,11 +29,20 @@ export function configStatus(data: StateResponse, saving: boolean, lastSave: Las
 }
 
 export function CopierTab() {
-  const { data, error, saving, lastSave, saveConfig } = useCopierState()
+  const { data, error, saving, lastSave, saveConfig, send, nowMs } = useCopierState()
   const [selected, setSelected] = useState<string | null>(null)
   const [errors, setErrors] = useState<string[]>([])
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
   const [adding, setAdding] = useState(false)
+  const [sent, setSent] = useState<SentCommand[]>([])
+  const [sendError, setSendError] = useState<string | null>(null)
+
+  const sendTracked = async (cmd: { kind: CommandKind; groupId?: string; account?: string }) => {
+    const id = await send(cmd)
+    if (!id) { setSendError(`Couldn't send ${cmd.kind} — check the connection and try again.`); return }
+    setSendError(null)
+    setSent((s) => [{ id, ...cmd, created_at: new Date(nowMs()).toISOString() }, ...s].slice(0, 5))
+  }
 
   const save = async (next: CopierConfig) => {
     const r = await saveConfig(next)
@@ -85,9 +96,19 @@ export function CopierTab() {
         )}
 
         {!data && !error && <p data-testid="copier-loading" className="text-xs text-zinc-500">Loading…</p>}
+        {sendError && <p className="rounded-lg bg-red-950/60 border border-red-900 p-2 text-xs text-red-300">{sendError}</p>}
 
         {data && config && (
           <>
+            <Controls
+              config={config}
+              accounts={accounts}
+              heartbeat={data.heartbeat}
+              nowMs={nowMs()}
+              onConfirm={setConfirm}
+              onSend={(cmd) => void sendTracked(cmd)}
+            />
+            <CommandStatus sent={sent} commands={data.commands} nowMs={nowMs()} />
             <GroupTabs groups={config.groups} selected={group?.id ?? null} accounts={accounts} onSelect={setSelected} onCreate={createGroup} />
             {group && (
               <GroupPanel
@@ -98,6 +119,7 @@ export function CopierTab() {
                 onSave={(next) => void save(next)}
                 onConfirm={setConfirm}
                 onAddAccounts={() => setAdding(true)}
+                onSend={(cmd) => void sendTracked(cmd)}
               />
             )}
             {adding && group && (

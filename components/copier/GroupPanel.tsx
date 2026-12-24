@@ -5,10 +5,37 @@
 
 import { useEffect, useState } from 'react'
 import { PINNED_ACCOUNT } from '@/lib/account-groups'
-import { isRealMoney, LIMITS, sameAccount, type CopierConfig, type Group, type Member, type Mode } from '@/lib/copier/logic'
+import { isRealMoney, LIMITS, sameAccount, type CommandKind, type CopierConfig, type Group, type Member, type Mode } from '@/lib/copier/logic'
 import type { CopierStateRow } from '@/lib/copier/store'
 import { accountLabel } from './labels'
 import type { ConfirmRequest } from './ConfirmSheet'
+import { flattenOneRequest } from './Controls'
+
+type Send = (cmd: { kind: CommandKind; groupId?: string; account?: string }) => void
+
+const REAL_MONEY_LINES = ['This is a REAL MONEY account. Arm it anyway?']
+
+/**
+ * Arming starts copying, so it asks; when real money is involved it asks a
+ * second time (user decision 2026-12-24). Disarming never asks.
+ */
+export function armRequest(title: string, lines: string[], realMoney: string[], onArm: () => void, onConfirm: (r: ConfirmRequest) => void): ConfirmRequest {
+  return {
+    title,
+    lines,
+    okLabel: 'Arm',
+    onOk: () => {
+      if (realMoney.length === 0) return onArm()
+      onConfirm({
+        title: `REAL MONEY: ${realMoney.map(accountLabel).join(', ')}`,
+        lines: REAL_MONEY_LINES,
+        okLabel: 'Yes, arm it',
+        danger: true,
+        onOk: onArm,
+      })
+    },
+  }
+}
 
 const MODES: Mode[] = ['off', 'shadow', 'live']
 
@@ -18,7 +45,7 @@ export function followerStatus(s: CopierStateRow | undefined): { text: string; t
   return { text: 'synced', tone: 'text-emerald-400' }
 }
 
-export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, onAddAccounts }: {
+export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, onAddAccounts, onSend }: {
   group: Group
   config: CopierConfig
   accounts: string[]
@@ -26,6 +53,7 @@ export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, 
   onSave: (next: CopierConfig) => void
   onConfirm: (req: ConfirmRequest) => void
   onAddAccounts: () => void
+  onSend: Send
 }) {
   const update = (patch: Partial<Group>) =>
     onSave({ ...config, groups: config.groups.map((g) => (g.id === group.id ? { ...g, ...patch } : g)) })
@@ -33,6 +61,33 @@ export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, 
     update({ followers: group.followers.map((f) => (f.account === account ? { ...f, ...patch } : f)) })
 
   const stateOf = (a: string) => state.find((s) => sameAccount(s.account_id, a))
+  const skipped = (a: string) => config.skipFlattenAll.some((x) => sameAccount(x, a))
+  const setSkip = (a: string, on: boolean) => onSave({
+    ...config,
+    skipFlattenAll: on ? [...config.skipFlattenAll, a] : config.skipFlattenAll.filter((x) => !sameAccount(x, a)),
+  })
+
+  const armGroup = () => {
+    const real = [group.leader, ...group.followers.map((f) => f.account)].filter((a) => isRealMoney(a, PINNED_ACCOUNT))
+    onConfirm(armRequest(
+      `Arm ${group.name || group.id}?`,
+      [`Its ${group.followers.length} followers will copy ${accountLabel(group.leader)}'s next trades.`],
+      real,
+      () => onSend({ kind: 'ArmGroup', groupId: group.id }),
+      onConfirm,
+    ))
+  }
+
+  const toggleArm = (f: Member) => {
+    if (stateOf(f.account)?.armed) return onSend({ kind: 'DisarmFollower', groupId: group.id, account: f.account })
+    onConfirm(armRequest(
+      `Arm ${accountLabel(f.account)}?`,
+      [`It will copy ${accountLabel(group.leader)}'s next trades.`],
+      isRealMoney(f.account, PINNED_ACCOUNT) ? [f.account] : [],
+      () => onSend({ kind: 'ArmFollower', groupId: group.id, account: f.account }),
+      onConfirm,
+    ))
+  }
 
   const remove = (f: Member) => {
     const held = stateOf(f.account)?.actual_pos ?? 0
@@ -86,6 +141,23 @@ export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, 
         </button>
       </div>
 
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          data-testid="arm-group"
+          onClick={armGroup}
+          className="min-h-[40px] rounded-lg bg-emerald-950 border border-emerald-800 text-emerald-200 text-xs font-semibold"
+        >
+          Arm group
+        </button>
+        <button
+          data-testid="disarm-group"
+          onClick={() => onSend({ kind: 'DisarmGroup', groupId: group.id })}
+          className="min-h-[40px] rounded-lg bg-zinc-800 border border-zinc-600 text-zinc-100 text-xs font-semibold"
+        >
+          Disarm group
+        </button>
+      </div>
+
       <div className="flex items-center justify-between">
         <h3 className="text-xs font-semibold uppercase tracking-widest text-zinc-500">Followers ({group.followers.length})</h3>
         <button
@@ -103,9 +175,14 @@ export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, 
             key={f.account}
             f={f}
             status={followerStatus(stateOf(f.account))}
+            armed={stateOf(f.account)?.armed === true}
+            skip={skipped(f.account)}
             onMultiplier={(n) => updateFollower(f.account, { multiplier: n })}
             onMaxQty={(n) => updateFollower(f.account, { maxQty: n })}
             onRemove={() => remove(f)}
+            onArm={() => toggleArm(f)}
+            onFlatten={() => onConfirm(flattenOneRequest(f.account, onSend))}
+            onSkip={(on) => setSkip(f.account, on)}
           />
         ))}
         {group.followers.length === 0 && <li className="py-3 text-xs text-zinc-500">No followers yet.</li>}
@@ -114,28 +191,36 @@ export function GroupPanel({ group, config, accounts, state, onSave, onConfirm, 
   )
 }
 
-function FollowerRow({ f, status, onMultiplier, onMaxQty, onRemove }: {
+function FollowerRow({ f, status, armed, skip, onMultiplier, onMaxQty, onRemove, onArm, onFlatten, onSkip }: {
   f: Member
   status: { text: string; tone: string }
+  armed: boolean
+  skip: boolean
   onMultiplier: (n: number) => void
   onMaxQty: (n: number) => void
   onRemove: () => void
+  onArm: () => void
+  onFlatten: () => void
+  onSkip: (on: boolean) => void
 }) {
   const [max, setMax] = useState(String(f.maxQty))
   useEffect(() => setMax(String(f.maxQty)), [f.maxQty])
+  // Always fall back to the saved value: a refused entry must not stay on
+  // screen looking saved. An accepted one comes straight back via f.maxQty.
   const commitMax = () => {
     const n = Number(max)
     if (max.trim() !== '' && n !== f.maxQty) onMaxQty(n)
-    else setMax(String(f.maxQty))
+    setMax(String(f.maxQty))
   }
 
   return (
-    <li data-testid={`follower-row-${f.account}`} className="flex items-center gap-2 py-2">
+    <li data-testid={`follower-row-${f.account}`} className="py-2 space-y-1.5">
+     <div className="flex items-center gap-2">
       <div className="flex-1 min-w-0">
         <div className="text-sm text-zinc-100">
           {accountLabel(f.account)}
           {isRealMoney(f.account, PINNED_ACCOUNT) && (
-            <span data-testid={`real-money-${f.account}`} className="ml-2 text-[10px] font-bold text-red-400">REAL MONEY</span>
+            <span data-testid={`real-money-${f.account}`} className="ml-2 whitespace-nowrap text-[10px] font-bold text-red-400">REAL MONEY</span>
           )}
         </div>
         <div className={`text-[10px] ${status.tone}`}>{status.text}</div>
@@ -172,6 +257,27 @@ function FollowerRow({ f, status, onMultiplier, onMaxQty, onRemove }: {
       >
         ×
       </button>
+     </div>
+     <div className="flex items-center gap-2">
+      <button
+        data-testid={`arm-${f.account}`}
+        onClick={onArm}
+        className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold ${armed ? 'bg-emerald-700 text-white' : 'bg-zinc-800 text-zinc-300'}`}
+      >
+        {armed ? 'Armed · Disarm' : 'Arm'}
+      </button>
+      <button
+        data-testid={`flatten-${f.account}`}
+        onClick={onFlatten}
+        className="px-3 min-h-[36px] rounded-lg bg-red-950 border border-red-800 text-red-200 text-xs font-semibold"
+      >
+        Flatten
+      </button>
+      <label className="ml-auto flex items-center gap-1.5 text-[11px] text-zinc-400">
+        <input data-testid={`skip-${f.account}`} type="checkbox" checked={skip} onChange={(e) => onSkip(e.target.checked)} className="h-4 w-4" />
+        Skip in flatten all
+      </label>
+     </div>
     </li>
   )
 }

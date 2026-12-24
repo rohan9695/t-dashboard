@@ -84,7 +84,7 @@ export function AddAccounts({ accounts, group, config, onAdd, onClose }: {
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm text-zinc-100">
                       {accountLabel(a)}
-                      {isRealMoney(a, PINNED_ACCOUNT) && <span className="ml-2 text-[10px] font-bold text-red-400">REAL MONEY</span>}
+                      {isRealMoney(a, PINNED_ACCOUNT) && <span className="ml-2 whitespace-nowrap text-[10px] font-bold text-red-400">REAL MONEY</span>}
                     </span>
                     <span className="block text-[10px] text-zinc-500 truncate">
                       {a}{others.length > 0 && ` · also in ${others.map((g) => g.name || g.id).join(', ')}`}
